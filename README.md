@@ -62,7 +62,7 @@ cp -r 中文公文与材料格式规范-开源版 ~/.workbuddy/skills/company-do
 | 标题 | 方正小标宋简体，三号，居中 |
 | 正文 | 中文仿宋_GB2312，西文 Times New Roman，小四 |
 | 行距 | 1.5 倍 |
-| 缩进 | 首行缩进 2 字符，两端对齐 |
+| 缩进 | 首行缩进 2 字符（= 正文字号 × 2；小四 12 pt → **24 pt**），两端对齐 |
 | 层级序数 | 一、→（一）→ 1. →（1），禁用自动编号 |
 | 一级标题 | 黑体（仅限标题性短句） |
 | 二级标题 | 楷体_GB2312（仅限标题性短句） |
@@ -91,7 +91,8 @@ cp -r 中文公文与材料格式规范-开源版 ~/.workbuddy/skills/company-do
 ├── assets/
 │   └── 发文模板-通知.docx         # 脱敏版式模板（正文为中性示意内容）
 └── scripts/
-    ├── render_docx.py            # Markdown → 公司版式 docx
+    ├── render_docx.py            # Markdown → 规范版式 docx
+    ├── reformat_docx.py          # 已有 docx 直接套规范版式（含损坏稿清洗）
     └── fix_table_font.py         # 已有 docx 的表内字体批量统一（含自检）
 ```
 
@@ -122,6 +123,21 @@ Markdown 约定：
 | `{{ATTACH:文件名}}` | 附件 |
 
 脚本已内置页面设置、字体、1.5 倍行距与落款规则。
+
+### 已有 docx 直接套版式：`scripts/reformat_docx.py`
+
+给**已存在的 .docx** 直接套本规范版式，无需先转 Markdown。按序数层级自动判定字体（一、→黑体、（一）→楷体_GB2312、其余→仿宋_GB2312），并落页面设置（A4、页边距、奇偶页不同、28 字网格）。层级按**内容性质**判定，不会把「序数引出完整叙述句」的正文段误当标题。
+
+```bash
+python scripts/reformat_docx.py 源文件.docx -o 输出.docx                   # 结构干净时
+python scripts/reformat_docx.py 损坏.docx --clean -o 输出.docx             # 损坏稿：去重 + 抽标题 + 去重叠碎片
+python scripts/reformat_docx.py 源文件.docx --title-index 0 -o 输出.docx   # 显式指定标题段
+python scripts/reformat_docx.py 源文件.docx --no-title -o 输出.docx        # 无独立标题段
+```
+
+脚本内置与 `render_docx.py` 相同的中文字体槽位修正（`w:eastAsia` 写在最后），结束时打印「缺 eastAsia 的 run 数」自检，正常应为 0。
+
+> 注：一二级标题字号以 `references/format-rules.md` 为准（未单独规定则与正文同为小四）。本脚本不补落款、文号、红头。
 
 ### 表内字体统一：`scripts/fix_table_font.py`
 
@@ -162,7 +178,7 @@ python scripts/fix_table_font.py 源文件.docx --no-size          # 只改字�
 4. **改硬边界与工作流**：编辑 `SKILL.md`
 5. **换模板**：替换 `assets/发文模板-通知.docx` 为你单位的真实模板
 
-> 若同时改了规则文档和模板，记得 `scripts/render_docx.py` 里也内置了一份参数，三处要同步——否则会出现「规则写了但生成的文件不对」。
+> 若同时改了规则文档和模板，记得 `scripts/render_docx.py` 与 `scripts/reformat_docx.py` 里也各内置了一份参数，四处要同步——否则会出现「规则写了但生成的文件不对」。
 
 ---
 

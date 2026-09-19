@@ -106,12 +106,13 @@ def set_page(doc):
     s.right_margin = Cm(2.6)
     s.header_distance = Cm(1.5)
     s.footer_distance = Cm(2.6)
-    # 奇偶页不同
+    # 奇偶页不同（注意：是 w:evenAndOddHeaders，不是 w:titlePg「首页不同」）
     sectPr = s._sectPr
-    titlePg = sectPr.find(qn("w:titlePg"))
-    if titlePg is None:
-        titlePg = OxmlElement("w:titlePg")
-        sectPr.append(titlePg)
+    eoh = sectPr.find(qn("w:evenAndOddHeaders"))
+    if eoh is None:
+        eoh = OxmlElement("w:evenAndOddHeaders")
+        sectPr.append(eoh)
+    eoh.set(qn("w:val"), "true")
 
 
 def add_title(doc, text):

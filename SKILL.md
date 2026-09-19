@@ -156,6 +156,18 @@ SKILL="~/.workbuddy/skills/company-doc-format"
 "$PY" "$SKILL/scripts/fix_table_font.py" 源文件.docx -o 输出.docx --zh 仿宋_GB2312 --size 10.5
 ```
 
+- **已存在的 docx 直接套本规范格式（无需先转 Markdown）** → 用 `reformat_docx.py`，按序数层级自动判定字体（一、→黑体、二级（一）→楷体_GB2312、其余→仿宋_GB2312 小四），并落页面设置（A4 / 边距 3.7·3.5·2.8·2.6 / 奇偶页不同 / 网格 28 字 / 标题方正小标宋简体三号居中）。层级判定遵循「序数引出完整叙述句→按正文仿宋」规则，不会把带序数的正文段误当标题。
+
+```bash
+PY="python"   # 或用你的虚拟环境 python
+SKILL="~/.workbuddy/skills/company-doc-format"
+"$PY" "$SKILL/scripts/reformat_docx.py" 源文件.docx -o 输出.docx                  # 文档结构本就干净时
+"$PY" "$SKILL/scripts/reformat_docx.py" 损坏.docx --clean -o 输出.docx            # 损坏稿：去重 + 抽标题 + 去重叠碎片后套格式
+"$PY" "$SKILL/scripts/reformat_docx.py" 源文件.docx --title-index 0 -o 输出.docx  # 显式指定标题段
+```
+
+> 注：一二级标题的**字号**以 `format-rules.md` 为准（未单独规定→与正文同为小四），故 `reformat_docx.py` 用 小四；`render_docx.py` 仍保留「一级 黑体 四号」的旧约定，两者视需要统一。本脚本不补落款/文号/红头（规范规定不编造）。
+
 - 交付前跑一遍下方复核清单。
 
 ## 硬边界（公司明文规定，优先于一切通用规则）
