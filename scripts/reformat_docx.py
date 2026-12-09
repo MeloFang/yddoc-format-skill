@@ -11,11 +11,11 @@ reformat_docx.py —— 把「已有 .docx」按公司公文/材料版式重排�
     版式      奇偶页不同（w:evenAndOddHeaders，非 titlePg）
     网格      每行 28 字
     标题      方正小标宋简体 三号 居中
-    一级(一、) 黑体 小四，首行缩进 2 字符（每个自然段空 2 字格，format-rules.md §三）
-    二级（一） 楷体_GB2312 小四，首行缩进 2 字符（每个自然段空 2 字格）
-    正文      仿宋_GB2312 小四；西文 Times New Roman；1.5 倍行距；
+    一级(一、) 黑体（公文四号 / 普通文章小四），首行缩进 2 字符（每个自然段空 2 字格，format-rules.md §三）
+    二级（一） 楷体_GB2312（公文四号 / 普通文章小四），首行缩进 2 字符（每个自然段空 2 字格）
+    正文      仿宋_GB2312（公文四号 / 普通文章小四）；西文 Times New Roman；1.5 倍行距；
              两端对齐；首行缩进 2 字符；不加粗
-    （三/四级 1.（1）按正文仿宋处理）
+    （三/四级 1.（1）按正文仿宋处理；正文字号随 --doc-type 切换：official=四号14pt、article=小四12pt）
 
 ⚠️ 字体坑（踩过两次，勿改）：
     run.font.name 只写西文槽位（ascii/hAnsi）；中文字体必须单独写 w:eastAsia
@@ -32,6 +32,9 @@ reformat_docx.py —— 把「已有 .docx」按公司公文/材料版式重排�
     # 标题不是首段，或首段是主送机关：显式指定标题段（0 基）
     python reformat_docx.py 源.docx --title-index 0 -o 输出.docx
     python reformat_docx.py 源.docx --no-title -o 输出.docx
+
+    # 公文模式：正文字号四号(14pt)、缩进 28pt（普通文章默认小四/缩进 24pt）
+    python reformat_docx.py 源.docx --doc-type official -o 输出.docx
 
 说明：
     - 本脚本不新增落款/文号/红头（规范规定不编造，需用户给）。
@@ -54,8 +57,8 @@ FONT_H2 = "楷体_GB2312"
 FONT_BODY_ZH = "仿宋_GB2312"
 FONT_EN = "Times New Roman"
 SIZE_TITLE = Pt(16)   # 三号
-SIZE_BODY = Pt(12)    # 小四
-INDENT_2CHAR = Pt(24)  # 首行缩进 2 字符（小四=12pt → 24pt）
+SIZE_BODY = Pt(12)    # 默认小四（普通文章 / 材料）；公文模式 --doc-type official 时在 main 中改为四号 Pt(14)
+INDENT_2CHAR = Pt(24)  # 默认 24pt（小四=12pt → 24pt）；公文模式改为 28pt（四号=14pt → 28pt）
 
 
 # ----------------------------------------------------------------------------
@@ -100,7 +103,8 @@ def fix_para_mark(para, zh, size=None):
             if el is None:
                 el = OxmlElement(tag)
                 rPr.append(el)
-            el.set(qn("w:val"), str(int(size * 2)))
+            # size 是 python-docx Length（EMU）：必须用 .pt 换半磅，直接 size*2 会写出 304800 这类非法值
+            el.set(qn("w:val"), str(int(size.pt * 2)))
 
 
 # ----------------------------------------------------------------------------
@@ -117,20 +121,27 @@ def set_page(doc):
     s.header_distance = Cm(1.5)
     s.footer_distance = Cm(2.6)
     # 奇偶页不同：必须写 evenAndOddHeaders（不是 titlePg）
-    sectPr = s._sectPr
-    eoh = sectPr.find(qn("w:evenAndOddHeaders"))
+    # ⚠️ evenAndOddHeaders 的合法位置是 settings.xml，不是 sectPr——
+    #    写进 sectPr 属于 schema 外元素，Word 会静默忽略 →「奇偶页不同」从未勾上（2026-12-06 修复）
+    settings = doc.settings.element
+    eoh = settings.find(qn("w:evenAndOddHeaders"))
     if eoh is None:
         eoh = OxmlElement("w:evenAndOddHeaders")
-        sectPr.append(eoh)
-    eoh.set(qn("w:val"), "true")
-    # 文档网格：每行 28 字（行距以正文 1.5 倍为准）
+        settings.insert_element_before(eoh, "w:compat", "w:rsids", "w:mathPr",
+                                       "w:themeFontLang", "w:clrSchemeMapping",
+                                       "w:shapeDefaults", "w:decimalSymbol", "w:listSeparator")
+    # 文档网格：每行 28 字、每页 22 行（取自公司真实模板实测合法值）
+    # ⚠️ 网格 type 合法值只有 default / lines / linesAndChars；曾经写的 "docGrid" 是非法枚举，
+    #    且 linePitch=360(18pt) 会让 1.5 倍行距（需求约 23pt）被网格吸附顶到 2 格 = 行距视觉翻倍。
+    #    正确做法：网格按模板写 579/-849，段落一律 snapToGrid=0（见 emit），行距按字面 1.5 倍生效。
+    sectPr = s._sectPr
     dg = sectPr.find(qn("w:docGrid"))
     if dg is None:
         dg = OxmlElement("w:docGrid")
         sectPr.append(dg)
-    dg.set(qn("w:type"), "docGrid")
-    dg.set(qn("w:charsLine"), "28")
-    dg.set(qn("w:linePitch"), "360")   # 1.5×小四 ≈ 18pt = 360 twips
+    dg.set(qn("w:type"), "linesAndChars")
+    dg.set(qn("w:linePitch"), "579")   # 22 行/页
+    dg.set(qn("w:charSpace"), "-849")   # 28 字/行
 
 
 def set_normal_style(doc):
@@ -198,6 +209,13 @@ def emit(doc, kind, text):
     pf.line_spacing = 1.5
     pf.space_before = Pt(0)
     pf.space_after = Pt(0)
+    # 不对齐文档网格（snapToGrid=0）：否则 1.5 倍行距会被行网格顶到 2 格，行距视觉翻倍
+    pPr = p._p.get_or_add_pPr()
+    if pPr.find(qn("w:snapToGrid")) is None:
+        s2g = OxmlElement("w:snapToGrid")
+        s2g.set(qn("w:val"), "0")
+        pPr.insert_element_before(s2g, "w:spacing", "w:ind", "w:jc",
+                                  "w:textAlignment", "w:outlineLvl", "w:rPr")
     run = p.add_run(text)
     if kind == "title":
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -304,7 +322,15 @@ def main():
     ap.add_argument("--title-index", type=int, default=None,
                     help="把第 N 段（0 基）强制作为标题；与 --no-title 互斥")
     ap.add_argument("--no-title", action="store_true", help="不自动判定标题")
+    ap.add_argument("--doc-type", choices=["official", "article"], default="article",
+                    help="正文字号：official=公文四号(14pt)/缩进28pt，article=普通文章小四(12pt)/缩进24pt（默认）")
     args = ap.parse_args()
+
+    # 公文模式切换正文与标题层级字号、缩进（其余页面/字体规则不变）
+    if args.doc_type == "official":
+        global SIZE_BODY, INDENT_2CHAR
+        SIZE_BODY = Pt(14)      # 公文四号
+        INDENT_2CHAR = Pt(28)   # 四号 × 2
 
     src = os.path.abspath(args.src)
     if not os.path.isfile(src):
@@ -346,7 +372,7 @@ def main():
     except PermissionError:
         sys.exit(f"输出文件被占用（可能已在 Word 打开），请关闭后重试：{out}")
 
-    print(f"读取：{src}")
+    print(f"读取：{src}（doc-type={args.doc_type}）")
     print(f"段落：标题{n_title} 一级{n_h1} 二级{n_h2} 正文{n_body} → 共 {len(blocks)}")
     print(f"已保存：{out}")
 

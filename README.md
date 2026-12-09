@@ -60,14 +60,14 @@ cp -r 中文公文与材料格式规范-开源版 ~/.workbuddy/skills/company-do
 | 页眉页脚 | 页眉 1.5 cm / 页脚 2.6 cm，奇偶页不同 |
 | 文档网格 | 每行 28 字、每页 22 行 |
 | 标题 | 方正小标宋简体，三号，居中 |
-| 正文 | 中文仿宋_GB2312，西文 Times New Roman，小四 |
+| 正文 | 中文仿宋_GB2312，西文 Times New Roman；公文四号(14 pt)、普通文章/材料小四(12 pt) |
 | 行距 | 1.5 倍 |
-| 缩进 | 首行缩进 2 字符（= 正文字号 × 2；小四 12 pt → **24 pt**），两端对齐 |
+| 缩进 | 首行缩进 2 字符（= 正文字号 × 2；公文四号 → **28 pt**，普通文章小四 → **24 pt**），两端对齐 |
 | 层级序数 | 一、→（一）→ 1. →（1），禁用自动编号 |
 | 一级标题 | 黑体（仅限标题性短句） |
 | 二级标题 | 楷体_GB2312（仅限标题性短句） |
 | 落款 | 正文下空 3 行，日期后缩进 4 字符 |
-| 表格 | 表内仿宋_GB2312 五号、表头加粗居中、表内形似标题的文字按正文处理、数字右对齐、整表居中、宽不超 15.6 cm |
+| 表格 | 表内仿宋_GB2312 五号、表头加粗居中、表内形似标题的文字按正文处理、数字居中、整表居中、宽不超 15.6 cm |
 | 图片 | 居中、按比例缩放、不跨页，图题在图下方 |
 
 > 完整规则与例外见 `references/format-rules.md`。
@@ -93,7 +93,8 @@ cp -r 中文公文与材料格式规范-开源版 ~/.workbuddy/skills/company-do
 └── scripts/
     ├── render_docx.py            # Markdown → 规范版式 docx
     ├── reformat_docx.py          # 已有 docx 直接套规范版式（含损坏稿清洗）
-    └── fix_table_font.py         # 已有 docx 的表内字体批量统一（含自检）
+    ├── fix_table_font.py         # 已有 docx 的表内字体批量统一（含自检）
+    └── fix_line_snap.py          # 修复存量 docx 行距被网格顶到 2 格的问题
 ```
 
 ---
@@ -133,6 +134,7 @@ python scripts/reformat_docx.py 源文件.docx -o 输出.docx                   
 python scripts/reformat_docx.py 损坏.docx --clean -o 输出.docx             # 损坏稿：去重 + 抽标题 + 去重叠碎片
 python scripts/reformat_docx.py 源文件.docx --title-index 0 -o 输出.docx   # 显式指定标题段
 python scripts/reformat_docx.py 源文件.docx --no-title -o 输出.docx        # 无独立标题段
+python scripts/reformat_docx.py 源文件.docx --doc-type official -o 输出.docx  # 公文模式：四号/缩进28pt
 ```
 
 脚本内置与 `render_docx.py` 相同的中文字体槽位修正（`w:eastAsia` 写在最后），结束时打印「缺 eastAsia 的 run 数」自检，正常应为 0。
@@ -195,3 +197,17 @@ python scripts/fix_table_font.py 源文件.docx --no-size          # 只改字�
 MIT License，详见 [LICENSE](./LICENSE)。可自由使用、修改、分发，商业用途亦可，只需保留版权声明。
 
 规范内容为通用公文排版实践，**不构成法律或行政格式建议**，正式发文请以本单位最新规定与 GB/T 9704 为准。
+
+
+### 行距修复：`scripts/fix_line_snap.py`
+
+修复存量 docx「1.5 倍行距被文档网格顶到 2 格」的问题（网格吸附导致视觉行距翻倍）：
+
+```bash
+python scripts/fix_line_snap.py 文件1.docx [文件2.docx ...]
+```
+
+脚本会给全部段落写入 `snapToGrid=0`、把网格规范为模板实测合法值（579/-849，即 22 行 28 字）、修复非法段落标记字号，并另存「（行距修复）」新文件，原件不动。
+
+> 排版参数的四处同步：改规则时记得 `references/format-rules.md`、`SKILL.md`、`README.md` 与
+> `scripts/render_docx.py` / `scripts/reformat_docx.py` 一起改，否则会出现「规则写了但生成的文件不对」。

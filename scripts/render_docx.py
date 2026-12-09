@@ -86,6 +86,13 @@ def _set_para_format(p, *, align=None, space_before=None, space_after=None,
     else:
         pf.line_spacing_rule = WD_LINE_SPACING.MULTIPLE
         pf.line_spacing = line_multiple
+    # 不对齐文档网格：保证 1.5 倍行距按字面生效（网格吸附会把行高顶到 2 格）
+    pPr = p._p.get_or_add_pPr()
+    if pPr.find(qn("w:snapToGrid")) is None:
+        s2g = OxmlElement("w:snapToGrid")
+        s2g.set(qn("w:val"), "0")
+        pPr.insert_element_before(s2g, "w:spacing", "w:ind", "w:jc",
+                                  "w:textAlignment", "w:outlineLvl", "w:rPr")
     if align is not None:
         p.alignment = align
     if space_before is not None:
@@ -113,6 +120,15 @@ def set_page(doc):
         eoh = OxmlElement("w:evenAndOddHeaders")
         sectPr.append(eoh)
     eoh.set(qn("w:val"), "true")
+    # 文档网格：每行 28 字、每页 22 行（模板实测合法值）。段落一律 snapToGrid=0，
+    # 网格仅作版面声明——否则 1.5 倍行距会被行网格顶到 2 格，行距视觉翻倍。
+    dg = sectPr.find(qn("w:docGrid"))
+    if dg is None:
+        dg = OxmlElement("w:docGrid")
+        sectPr.append(dg)
+    dg.set(qn("w:type"), "linesAndChars")
+    dg.set(qn("w:linePitch"), "579")   # 22 行/页
+    dg.set(qn("w:charSpace"), "-849")   # 28 字/行
 
 
 def add_title(doc, text):
@@ -200,6 +216,13 @@ def add_sign_line(doc, text, indent_chars=0):
     pf.line_spacing = 1.5
     pf.space_before = Pt(0)
     pf.space_after = Pt(0)
+    # 不对齐文档网格，行距按字面 1.5 倍生效
+    pPr = p._p.get_or_add_pPr()
+    if pPr.find(qn("w:snapToGrid")) is None:
+        s2g = OxmlElement("w:snapToGrid")
+        s2g.set(qn("w:val"), "0")
+        pPr.insert_element_before(s2g, "w:spacing", "w:ind", "w:jc",
+                                  "w:textAlignment", "w:outlineLvl", "w:rPr")
     p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
     if indent_chars:
         # 首行缩进 N 字符 ≈ N * 0.37cm（小四下粗略估算）
